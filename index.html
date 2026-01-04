@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>異鍵符文 - 轉換器</title>
+
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    animation: {
+                        'in': 'fadeIn 0.5s ease-out',
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // 解構 React Hook
+        const { useState, useEffect, useRef } = React;
+
+        const App = () => {
+          // 狀態與資料初始化 (根據要求設定預設值)
+          const [inputText, setInputText] = useState('請在此輸入欲轉換之中文\n神奇力量將使符文顯現');
+          const [activeTab, setActiveTab] = useState('converter');
+          const [runeLines, setRuneLines] = useState([]);
+          const [isLibLoaded, setIsLibLoaded] = useState(false);
+          
+          // 樣式調整狀態
+          const [runeScale, setRuneScale] = useState(25); 
+          const [lineSpacing, setLineSpacing] = useState(10); 
+          const [groupGap, setGroupGap] = useState(15);  
+          const [maxCharsPerLine, setMaxCharsPerLine] = useState(15); 
+          
+          const [textAlign, setTextAlign] = useState('center');
+          const [isBold, setIsBold] = useState(true); 
+          const [isUppercase, setIsUppercase] = useState(false);
+          const [showChinese, setShowChinese] = useState(true);
+          const [darkMode, setDarkMode] = useState(false); 
+          
+          const pinyinLib = useRef(null);
+
+          const bpmfToKey = {
+            'ㄅ': '1', 'ㄆ': 'q', 'ㄇ': 'a', 'ㄈ': 'z', 'ㄉ': '2', 'ㄊ': 'w', 'ㄋ': 's', 'ㄌ': 'x',
+            'ㄍ': 'e', 'ㄎ': 'd', 'ㄏ': 'c', 'ㄐ': 'r', 'ㄑ': 'f', 'ㄒ': 'v', 'ㄓ': '5', 'ㄔ': 't',
+            'ㄕ': 'g', 'ㄖ': 'b', 'ㄗ': 'y', 'ㄘ': 'h', 'ㄙ': 'n', 'ㄧ': 'u', 'ㄨ': 'j', 'ㄩ': 'm',
+            'ㄚ': '8', 'ㄛ': 'i', 'ㄜ': 'k', 'ㄝ': ',', 'ㄞ': '9', 'ㄟ': 'o', 'ㄠ': 'l', 'ㄡ': '.',
+            'ㄢ': '0', 'ㄣ': 'p', 'ㄤ': ';', 'ㄥ': '/', 'ㄦ': '-'
+          };
+
+          const toneToKey = { '1': '', '2': '6', '3': '3', '4': '4', '5': '7' };
+
+          // 特殊字定義
+          const specialRuneMap = {
+            '子': { keys: ['y'], toneKey: '7' }, '期': { keys: ['f', 'u'], toneKey: '6' }, '了': { keys: ['x', 'k'], toneKey: '7' },
+            '質': { keys: ['5'], toneKey: '6' }, '企': { keys: ['f', 'u'], toneKey: '4' }, '暫': { keys: ['5', '0'], toneKey: '4' }
+          };
+
+          useEffect(() => {
+            const pinyinScript = document.createElement('script');
+            pinyinScript.src = 'https://unpkg.com/pinyin-pro@3.19.6/dist/index.js';
+            pinyinScript.async = true;
+            pinyinScript.onload = () => {
+              pinyinLib.current = window.pinyinPro;
+              setIsLibLoaded(true);
+            };
+            document.body.appendChild(pinyinScript);
+
+            const canvasScript = document.createElement('script');
+            canvasScript.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+            canvasScript.async = true;
+            document.body.appendChild(canvasScript);
+          }, []);
+
+          const pinyinToZhuyin = (pyWithTone) => {
+            let tone = pyWithTone.slice(-1);
+            let py = pyWithTone.slice(0, -1).toLowerCase();
+            const initials = { 'zh': 'ㄓ', 'ch': 'ㄔ', 'sh': 'ㄕ', 'b': 'ㄅ', 'p': 'ㄆ', 'm': 'ㄇ', 'f': 'ㄈ', 'd': 'ㄉ', 't': 'ㄊ', 'n': 'ㄋ', 'l': 'ㄌ', 'g': 'ㄍ', 'k': 'ㄎ', 'h': 'ㄏ', 'j': 'ㄐ', 'q': 'ㄑ', 'x': 'ㄒ', 'r': 'ㄖ', 'z': 'ㄗ', 'c': 'ㄘ', 's': 'ㄙ' };
+            const finals = { 'a': 'ㄚ', 'o': 'ㄛ', 'e': 'ㄜ', 'ai': 'ㄞ', 'ei': 'ㄟ', 'ao': 'ㄠ', 'ou': 'ㄡ', 'an': 'ㄢ', 'en': 'ㄣ', 'ang': 'ㄤ', 'eng': 'ㄥ', 'er': 'ㄦ', 'i': 'ㄧ', 'u': 'ㄨ', 'v': 'ㄩ', 'ia': 'ㄧㄚ', 'ie': 'ㄧㄝ', 'iao': 'ㄧㄠ', 'iu': 'ㄧㄡ', 'ian': 'ㄧㄢ', 'in': 'ㄧㄣ', 'iang': 'ㄧㄤ', 'ing': 'ㄧㄥ', 'ua': 'ㄨㄚ', 'uo': 'ㄨㄛ', 'uai': 'ㄨㄞ', 'ui': 'ㄨㄟ', 'uan': 'ㄨㄢ', 'un': 'ㄨㄣ', 'uang': 'ㄨㄤ', 'ong': 'ㄨㄥ', 'ue': 'ㄩㄝ', 'iong': 'ㄩㄥ' };
+            const zeroInitials = { 'yi': 'ㄧ', 'yin': 'ㄧㄣ', 'ying': 'ㄧㄥ', 'yu': 'ㄩ', 'yuan': 'ㄩㄢ', 'yun': 'ㄩㄣ', 'yong': 'ㄩㄥ', 'wu': 'ㄨ', 'wen': 'ㄨㄣ', 'weng': 'ㄨㄥ', 'wa': 'ㄨㄚ', 'wo': 'ㄨㄛ', 'wai': 'ㄨㄞ', 'wei': 'ㄨㄟ', 'wan': 'ㄨㄢ', 'wang': 'ㄨㄤ', 'ya': 'ㄧㄚ', 'ye': 'ㄧㄝ', 'yao': 'ㄧㄠ', 'you': 'ㄧㄡ', 'yan': 'ㄧㄢ', 'yang': 'ㄧㄤ', 'yue': 'ㄩㄝ' };
+
+            if (zeroInitials[py]) return { zhuyin: zeroInitials[py], tone };
+            let resInitial = "";
+            let tempPy = py;
+            if (tempPy.startsWith('zh') || tempPy.startsWith('ch') || tempPy.startsWith('sh')) {
+              resInitial = initials[tempPy.substring(0, 2)];
+              tempPy = tempPy.substring(2);
+            } else if (initials[tempPy[0]]) {
+              resInitial = initials[tempPy[0]];
+              tempPy = tempPy.substring(1);
+            }
+            const emptyToneInitials = ['ㄓ', 'ㄔ', 'ㄕ', 'ㄖ', 'ㄗ', 'ㄘ', 'ㄙ'];
+            if (emptyToneInitials.includes(resInitial) && tempPy === 'i') return { zhuyin: resInitial, tone };
+            if (['ㄐ', 'ㄑ', 'ㄒ'].includes(resInitial) && tempPy.startsWith('u')) tempPy = tempPy.replace('u', 'v');
+            return { zhuyin: resInitial + (finals[tempPy] || ""), tone };
+          };
+
+          const convertToRune = (text) => {
+            if (!isLibLoaded || !text) return [];
+            const pyArray = pinyinLib.current.pinyin(text, { toneType: 'num', type: 'array' });
+            return pyArray.map((p, i) => {
+              const char = text[i];
+              if (specialRuneMap[char]) {
+                const spec = specialRuneMap[char];
+                return { keys: isUppercase ? spec.keys.map(k => k.toUpperCase()) : spec.keys.map(k => k.toLowerCase()), toneKey: spec.toneKey };
+              }
+              const parsed = pinyinToZhuyin(p);
+              let keys = parsed.zhuyin.split('').map(c => bpmfToKey[c]).filter(Boolean);
+              return { keys: isUppercase ? keys.map(k => k.toUpperCase()) : keys.map(k => k.toLowerCase()), toneKey: toneToKey[parsed.tone] || '' };
+            });
+          };
+
+          useEffect(() => {
+            if (!isLibLoaded || !inputText) { setRuneLines([]); return; }
+            const rawLines = inputText.split('\n');
+            let finalLines = [];
+            rawLines.forEach(lineText => {
+                if (!lineText.trim() && lineText.length === 0) { finalLines.push([]); return; }
+                const chars = convertToRune(lineText).map((r, i) => ({ ...r, original: lineText[i] }));
+                for (let i = 0; i < chars.length; i += maxCharsPerLine) { finalLines.push(chars.slice(i, i + maxCharsPerLine)); }
+            });
+            setRuneLines(finalLines);
+          }, [inputText, isLibLoaded, isUppercase, maxCharsPerLine]);
+
+          // 單個符號組件
+          const DistortedChar = ({ char, color, weight = 400 }) => {
+            const containerRef = useRef(null);
+            const textRef = useRef(null);
+            useEffect(() => {
+              const adjustScale = () => {
+                if (containerRef.current && textRef.current) {
+                  const container = containerRef.current.getBoundingClientRect();
+                  textRef.current.style.transform = 'none';
+                  const text = textRef.current.getBoundingClientRect();
+                  if (text.width > 0 && text.height > 0) {
+                    const scaleX = (container.width * 0.9) / text.width;
+                    const scaleY = (container.height * 0.95) / text.height;
+                    textRef.current.style.transform = `scale(${scaleX}, ${scaleY})`;
+                  }
+                }
+              };
+              adjustScale();
+            }, [char, runeScale, isBold]);
+
+            return (
+              <div ref={containerRef} className="w-full h-full relative flex items-center justify-center overflow-visible">
+                <span 
+                  ref={textRef} 
+                  className="sankofa-font absolute whitespace-nowrap leading-[1] inline-block origin-center"
+                  style={{ color, fontWeight: weight, fontSize: '40px' }}
+                >
+                  {char}
+                </span>
+              </div>
+            );
+          };
+
+          const handleDownload = (transparent = false) => {
+            const element = document.getElementById('runes-capture-area');
+            if (!window.html2canvas || !element) return;
+            const options = {
+              backgroundColor: transparent ? null : (darkMode ? '#1a2a3a' : '#f9f4e8'),
+              scale: 3,
+              logging: false,
+              useCORS: true
+            };
+            window.html2canvas(element, options).then(canvas => {
+              const link = document.createElement('a');
+              link.download = `異鍵符文_${transparent ? '透明' : '背景'}_${new Date().getTime()}.png`;
+              link.href = canvas.toDataURL('image/png');
+              link.click();
+            });
+          };
+
+          const colors = {
+            bg: darkMode ? 'bg-[#1a2a3a]' : 'bg-[#f9f4e8]',
+            text: darkMode ? 'text-[#d4af37]' : 'text-[#2c3e50]',
+            card: darkMode ? 'bg-[#243447]/60' : 'bg-white/40',
+            border: darkMode ? 'border-[#d4af37]/30' : 'border-[#c9ad7d]/20',
+            rune: darkMode ? '#e5c05b' : '#2c3e50',
+            runeTone: darkMode ? '#a5d8ff' : '#b48c36', 
+            accent: '#d4af37',
+          };
+
+          const Toggle = ({ checked, onChange, label }) => (
+            <label className="flex items-center gap-2 cursor-pointer group">
+              <div className={`w-8 h-4 rounded-full transition-all relative ${checked ? 'bg-[#d4af37]' : 'bg-gray-400/30'}`} onClick={() => onChange(!checked)}>
+                <div className={`absolute top-0.5 w-3 h-3 bg-white rounded-full transition-all ${checked ? 'left-4.5' : 'left-0.5'}`} />
+              </div>
+              <span className="text-xs serif-tc opacity-70 group-hover:opacity-100">{label}</span>
+            </label>
+          );
+
+          const titleRunes = convertToRune("異鍵符文");
+
+          return (
+            <div className={`min-h-screen ${colors.bg} ${colors.text} p-6 relative transition-colors duration-500 overflow-x-hidden flex flex-col`}>
+              <style>{`
+                @import url('https://fonts.googleapis.com/css2?family=Sankofa+Display&family=Noto+Serif+TC:wght@300;600&family=Cinzel:wght@400;700&display=swap');
+                .sankofa-font { font-family: 'Sankofa Display', sans-serif; }
+                .serif-tc { font-family: 'Noto Serif TC', serif; }
+                .cinzel { font-family: 'Cinzel', serif; }
+                .paper-texture {
+                  background-image: url("https://www.transparenttextures.com/patterns/handmade-paper.png");
+                  position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; opacity: ${darkMode ? 0.1 : 0.4};
+                }
+              `}</style>
+              <div className="paper-texture"></div>
+
+              <div className="max-w-6xl mx-auto relative flex-grow w-full">
+                {/* 標題區 */}
+                <div className="text-center mb-10 mt-4 flex flex-col items-center">
+                   <div className="flex gap-4 mb-4">
+                     {titleRunes.map((rune, i) => (
+                        <div key={i} className="relative flex items-center" style={{ width: '32px', height: '48px' }}>
+                            <div className="flex flex-col h-full flex-1">
+                              {rune.keys.map((k, ki) => <div key={ki} className="flex-1"><DistortedChar char={k} color={colors.accent} weight={700} /></div>)}
+                            </div>
+                            {rune.toneKey && (
+                              <div className="absolute top-0 bottom-0 flex items-center" style={{ right: '-12px', width: '12px', height: '100%' }}>
+                                <div className="w-full h-full">
+                                  <DistortedChar char={rune.toneKey} color={colors.runeTone} weight={700} />
+                                </div>
+                              </div>
+                            )}
+                        </div>
+                     ))}
+                   </div>
+                   <h1 className="serif-tc text-2xl font-bold tracking-[0.4em] text-[#d4af37] opacity-80">異鍵符文</h1>
+                </div>
+
+                {/* 導覽列 */}
+                <div className="flex justify-between items-center mb-10 border-b border-[#d4af37]/20">
+                  <div className="flex gap-1">
+                    {['converter', 'concept', 'about'].map((id) => (
+                      <button key={id} onClick={() => setActiveTab(id)} className={`px-4 py-3 serif-tc text-xs font-bold transition-all relative ${activeTab === id ? 'text-[#d4af37]' : 'opacity-40 hover:opacity-100'}`}>
+                        {id === 'converter' ? '符文轉換器' : id === 'concept' ? '設計概念' : '工具說明'}
+                        {activeTab === id && <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#d4af37]" />}
+                      </button>
+                    ))}
+                  </div>
+                  <button onClick={() => setDarkMode(!darkMode)} className="px-3 py-1 rounded-full border border-[#d4af37]/40 text-[10px] font-bold">{darkMode ? 'LIGHT' : 'DARK'}</button>
+                </div>
+
+                {activeTab === 'converter' && (
+                  <div className="animate-in fade-in duration-500">
+                    <div className={`${colors.card} backdrop-blur-md p-6 rounded-3xl shadow-xl mb-8 border ${colors.border}`}>
+                      <textarea
+                        className="w-full bg-white/20 border-2 border-[#c9ad7d] rounded-xl p-4 text-center serif-tc min-h-[120px] outline-none focus:ring-2 ring-[#d4af37]/30 transition-all mb-6"
+                        placeholder="請在此輸入欲轉換之中文..."
+                        value={inputText}
+                        onChange={(e) => setInputText(e.target.value)}
+                      />
+                      
+                      <div className="grid grid-cols-2 lg:grid-cols-5 gap-6 mb-8 items-center">
+                        <div className="space-y-1">
+                            <span className="text-[10px] font-bold opacity-50 block">符文大小: {runeScale}</span>
+                            <input type="range" className="w-full accent-[#d4af37]" min="10" max="150" value={runeScale} onChange={e => setRuneScale(parseInt(e.target.value))} />
+                        </div>
+                        <div className="space-y-1">
+                            <span className="text-[10px] font-bold opacity-50 block">符文間距: {groupGap}</span>
+                            <input type="range" className="w-full accent-[#d4af37]" min="5" max="100" value={groupGap} onChange={e => setGroupGap(parseInt(e.target.value))} />
+                        </div>
+                        <div className="space-y-1">
+                            <span className="text-[10px] font-bold opacity-50 block">符文行距: {lineSpacing}</span>
+                            <input type="range" className="w-full accent-[#d4af37]" min="0" max="100" value={lineSpacing} onChange={e => setLineSpacing(parseInt(e.target.value))} />
+                        </div>
+                        <div className="space-y-1">
+                            <span className="text-[10px] font-bold opacity-50 block">每行字數: {maxCharsPerLine}</span>
+                            <input type="range" className="w-full accent-[#d4af37]" min="1" max="25" value={maxCharsPerLine} onChange={e => setMaxCharsPerLine(parseInt(e.target.value))} />
+                        </div>
+                        <div className="flex gap-2 h-full items-end pb-1">
+                            {['left', 'center', 'right'].map(a => (
+                                <button key={a} onClick={() => setTextAlign(a)} className={`flex-1 py-1.5 text-[8px] font-bold border rounded transition-all ${textAlign === a ? 'bg-[#d4af37] text-white border-[#d4af37]' : 'opacity-40 border-[#d4af37]/40'}`}>{a.toUpperCase()}</button>
+                            ))}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-8 justify-center border-t border-black/5 pt-6 mb-6">
+                         <Toggle checked={isBold} onChange={setIsBold} label="粗體顯示" />
+                         <Toggle checked={isUppercase} onChange={setIsUppercase} label="符文大寫" />
+                         <Toggle checked={showChinese} onChange={setShowChinese} label="顯示原文" />
+                      </div>
+
+                      <div className="flex flex-wrap justify-center gap-4">
+                        <button onClick={() => handleDownload(false)} className="px-6 py-3 bg-[#d4af37] text-white rounded-full serif-tc text-xs font-bold hover:scale-105 transition-transform flex items-center gap-2">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                          下載含背景
+                        </button>
+                        <button onClick={() => handleDownload(true)} className="px-6 py-3 border-2 border-[#d4af37] text-[#d4af37] rounded-full serif-tc text-xs font-bold hover:scale-105 transition-transform flex items-center gap-2">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3v12"/><path d="m8 11 4 4 4-4"/><path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/></svg>
+                          下載透明背景
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 符文渲染區域 */}
+                    <div id="runes-capture-area" className="py-16 px-10 flex flex-col items-center min-h-[400px]" style={{ gap: `${lineSpacing}px` }}>
+                      {runeLines.map((line, lIdx) => (
+                        <div key={lIdx} className={`flex flex-wrap w-full ${textAlign === 'center' ? 'justify-center' : textAlign === 'right' ? 'justify-end' : 'justify-start'}`} style={{ gap: `${groupGap}px` }}>
+                          {line.map((rune, idx) => (
+                            <div key={idx} className="flex flex-col items-center">
+                              <div className="flex relative items-center" style={{ width: `${runeScale}px`, height: `${runeScale * 1.5}px` }}>
+                                <div className="flex flex-col flex-1 h-full">
+                                  {rune.keys.map((k, ki) => <div key={ki} className="flex-1"><DistortedChar char={k} color={colors.rune} weight={isBold ? 700 : 400} /></div>)}
+                                </div>
+                                {rune.toneKey && (
+                                  <div className="absolute top-0 bottom-0 flex items-center" style={{ right: `-${runeScale * 0.45}px`, width: `${runeScale * 0.45}px`, height: '100%' }}>
+                                     <div className="w-full h-full">
+                                       <DistortedChar char={rune.toneKey} color={colors.runeTone} weight={isBold ? 700 : 400} />
+                                     </div>
+                                  </div>
+                                )}
+                              </div>
+                              {showChinese && <span className="serif-tc opacity-30 mt-4 text-center block" style={{ fontSize: `${Math.max(10, runeScale * 0.4)}px` }}>{rune.original}</span>}
+                            </div>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {activeTab === 'concept' && (
+                  <div className="max-w-2xl mx-auto py-10 serif-tc opacity-80 space-y-8">
+                    <h2 className="text-xl font-bold text-[#d4af37]">設計概念</h2>
+                    <p>將台灣鍵盤的注音系統對應至 QWERTY 鍵盤的輸入位址，重構成具有幾何美感的符文系統。</p>
+                    <p>每一個漢字都被拆解為聲母、韻母與聲調，並轉化為獨特的幾何符號疊加，形成一種只有「懂注音的人」才能解讀的神祕文字。</p>
+                  </div>
+                )}
+
+                {activeTab === 'about' && (
+                  <div className="max-w-2xl mx-auto py-10 serif-tc opacity-80 space-y-10">
+                    <section className="space-y-4">
+                      <h2 className="text-xl font-bold text-[#d4af37] tracking-[0.2em] border-b border-[#d4af37]/20 pb-2">開發工具說明</h2>
+                      
+                      <div className="space-y-6 mt-6">
+                        <div>
+                          <h3 className="text-sm font-bold opacity-60 mb-2 tracking-widest uppercase">核心引擎</h3>
+                          <p className="text-lg">Google Gemini 2.5 Flash</p>
+                        </div>
+
+                        <div>
+                          <h3 className="text-sm font-bold opacity-60 mb-2 tracking-widest uppercase">排版與視覺</h3>
+                          <div className="space-y-1">
+                            <p className="text-lg">Sankofa Display / Noto Serif TC / Cinzel</p>
+                            <p className="text-lg">Tailwind CSS / React Framework</p>
+                          </div>
+                        </div>
+
+                        <div>
+                          <h3 className="text-sm font-bold opacity-60 mb-2 tracking-widest uppercase">技術支持庫</h3>
+                          <div className="space-y-1">
+                            <p className="text-lg">Pinyin Pro (聲韻解析)</p>
+                            <p className="text-lg">html2canvas (圖像渲染)</p>
+                          </div>
+                        </div>
+                      </div>
+                    </section>
+
+                    <section className="pt-10 border-t border-[#d4af37]/10">
+                      <p className="text-xs opacity-50 italic">本頁籤內容與技術文件由 Google Gemini 大型語言模型編寫。</p>
+                    </section>
+                  </div>
+                )}
+              </div>
+
+              <footer className="mt-auto py-10 text-center border-t border-[#d4af37]/10 relative z-10">
+                <p className="serif-tc text-[11px] opacity-40 font-bold tracking-[0.2em] text-[#d4af37]">
+                  僅供娛樂使用，未經允許不得做商業用途
+                </p>
+              </footer>
+            </div>
+          );
+        };
+
+        // 渲染應用程式
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
